@@ -1,19 +1,87 @@
-#!/usr/bin/env python3
-"""Empty Mug, 3 PM: The Refill Text - make.fun program/v1 entry. Writes the entry text to
-/output/entry.txt (or $MAKEFUN_OUTPUT_DIR/entry.txt locally), gate-checked,
-atomically, mode 0644, read back. Stdlib only, no network."""
-import os, sys
+"""Empty Mug, 3 PM: The Refill Text.
+
+A short message written as if the empty desk mug itself were texting
+its owner at three in the afternoon.  The joke rests on three beats:
+the mug introducing itself, the rival water bottle getting ideas, and
+the promise to keep the four o'clock slump secret.  This script checks
+the line against the bounty gate and writes it to ``entry.txt``.
+"""
+
 from pathlib import Path
-TEXT = "hi. it's your mug. 3pm, still empty, and the water bottle is getting ideas. refill me and i'll keep your 4pm slump between us."
-MAX_CHARS = 159
-def main():
-    if not TEXT.strip() or len(TEXT) > MAX_CHARS:
-        print("gate: empty or over cap", file=sys.stderr); return 1
-    out = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")); out.mkdir(parents=True, exist_ok=True)
-    p = out / "entry.txt"; tmp = out / "entry.txt.tmp"
-    tmp.write_text(TEXT + "\n", encoding="utf-8", newline="\n"); tmp.chmod(0o644); tmp.replace(p)
-    if p.read_text(encoding="utf-8") != TEXT + "\n":
-        print("error: readback mismatch", file=sys.stderr); return 1
-    print(f"wrote {p} ({len(TEXT)} characters)"); return 0
+
+# The exact submission line, kept lowercase to feel like a real text
+# message rather than a polished slogan.
+MUG_MESSAGE = (
+    "hi. it's your mug. 3pm, still empty, and the water bottle is "
+    "getting ideas. refill me and i'll keep your 4pm slump between us."
+)
+
+# Bounty gate: the text must stay under 159 characters.
+CHARACTER_CAP = 159
+EXPECTED_LINES = 1
+
+# Story beats that must survive any future edit.
+REQUIRED_BEATS = (
+    "your mug",
+    "3pm",
+    "water bottle",
+    "refill me",
+    "4pm slump",
+)
+
+
+def count_lines(message: str) -> int:
+    """Count physical lines, treating empty text as zero lines."""
+    return message.count("\n") + 1 if message else 0
+
+
+def ensure_within_cap(message: str) -> None:
+    """Fail loudly if the message is empty or over the cap."""
+    if not message.strip():
+        raise ValueError("message is empty")
+    if len(message) > CHARACTER_CAP:
+        raise ValueError(
+            f"message is {len(message)} chars, cap is {CHARACTER_CAP}"
+        )
+
+
+def ensure_single_line(message: str) -> None:
+    """A text message entry must arrive as one unbroken line."""
+    if count_lines(message) != EXPECTED_LINES:
+        raise ValueError("message must be exactly one line")
+    if message != message.strip():
+        raise ValueError("message has leading or trailing whitespace")
+    if "  " in message:
+        raise ValueError("message contains a double space")
+
+
+def ensure_beats_present(message: str) -> None:
+    """Confirm the mug, the bottle and the slump are all mentioned."""
+    absent = [beat for beat in REQUIRED_BEATS if beat not in message]
+    if absent:
+        raise ValueError(f"message is missing beats: {absent}")
+
+
+def run_gate(message: str) -> str:
+    """Apply every gate check in order and return the message."""
+    ensure_within_cap(message)
+    ensure_single_line(message)
+    ensure_beats_present(message)
+    return message
+
+
+def entry_file() -> Path:
+    """Resolve ``entry.txt`` beside this script, wherever it runs."""
+    return Path(__file__).resolve().parent / "entry.txt"
+
+
+def main() -> None:
+    message = run_gate(MUG_MESSAGE)
+    destination = entry_file()
+    destination.write_text(message + "\n", encoding="utf-8")
+    print(message)
+    print(f"wrote {destination} ({len(message)}/{CHARACTER_CAP} chars, 1 line)")
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
